@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>César · Chiffrement</title>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet"/>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg:        #f5f3ef;
+      --surface:   #ffffff;
+      --surface2:  #faf9f7;
+      --border:    #e5e0d8;
+      --border2:   #cec8bc;
+      --ink:       #1c1a17;
+      --ink2:      #4a4540;
+      --muted:     #9c9489;
+      --enc:       #1a6b4a;
+      --enc-light: #e8f4ef;
+      --enc-mid:   #b8d9cc;
+      --dec:       #8b3a1e;
+      --dec-light: #faeee9;
+      --dec-mid:   #e8bfb0;
+      --gold:      #9a7209;
+      --gold-bg:   #fdf5dc;
+      --gold-bd:   #e6d080;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+    }
+
+    /* Subtle grain */
+    body::after {
+      content: '';
+      position: fixed; inset: 0;
+      pointer-events: none; z-index: 9999;
+      opacity: 0.018;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      background-size: 180px;
+    }
+
+    /* ── NAV ── */
+    .nav-custom {
+      background: rgba(255,255,255,0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 2.5rem;
+      display: flex;
+      align-items: center;
+      height: 66px;
+      position: sticky; top: 0; z-index: 200;
+      box-shadow: 0 1px 0 var(--border), 0 4px 24px rgba(0,0,0,0.04);
+    }
+
+    .nav-brand {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.35rem;
+      font-weight: 900;
+      color: var(--ink);
+      letter-spacing: -0.5px;
+      margin-right: auto;
+      display: flex; align-items: center; gap: 10px;
+    }
+
+    .brand-seal {
+      width: 33px; height: 33px;
+      background: var(--ink);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 15px; flex-shrink: 0;
+    }
+
+    .brand-accent { color: var(--gold); }
+
+    .nav-tab {
+      padding: 0 1.25rem;
+      height: 66px;
+      display: flex; align-items: center; gap: 0.5rem;
+      font-weight: 500; font-size: 0.875rem;
+      cursor: pointer; color: var(--muted);
+      border-bottom: 2px solid transparent;
+      transition: all 0.2s;
+    }
+    .nav-tab:hover { color: var(--ink2); }
+    .nav-tab.active { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+
+    .nav-badge {
+      background: var(--ink); color: #fff;
+      border-radius: 20px; padding: 1px 7px;
+      font-size: 0.68rem; font-weight: 600; display: none;
+    }
+
+    /* ── PAGE TRANSITIONS ── */
+    .page { display: none; }
+    .page.active { display: block; animation: fadeUp 0.3s ease; }
+    @keyframes fadeUp {
+      from { opacity:0; transform:translateY(8px); }
+      to   { opacity:1; transform:translateY(0); }
+    }
+
+    /* ── HERO ── */
+    .hero-wrap {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 3.5rem 1.5rem 2.25rem;
+      display: flex; align-items: flex-start; justify-content: space-between;
+      gap: 2rem; flex-wrap: wrap;
+    }
+
+    .hero-tag {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--gold-bg); border: 1px solid var(--gold-bd);
+      color: var(--gold);
+      font-size: 0.7rem; font-weight: 600;
+      letter-spacing: 1.5px; text-transform: uppercase;
+      padding: 4px 13px; border-radius: 20px;
+      margin-bottom: 1.1rem;
+    }
+
+    .hero-title {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(2.4rem, 5vw, 4rem);
+      font-weight: 900; line-height: 1.02; letter-spacing: -1.5px;
+    }
+
+    .hero-title .t-enc { color: var(--enc); font-style: italic; }
+    .hero-title .t-dec { color: var(--dec); }
+
+    .hero-sub {
+      margin-top: 0.875rem;
+      color: var(--muted); font-size: 0.825rem;
+      font-family: 'DM Mono', monospace;
+    }
+
+    /* Key widget */
+    .key-widget {
+      background: var(--surface);
+      border: 1px solid var(--border2);
+      border-radius: 18px;
+      padding: 1.375rem 1.5rem;
+      min-width: 210px;
+      box-shadow: 0 2px 16px rgba(0,0,0,0.06), 0 0 0 4px rgba(0,0,0,0.02);
+      flex-shrink: 0;
+    }
+
+    .kw-label {
+      font-size: 0.68rem; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 1.5px;
+      color: var(--muted); margin-bottom: 0.75rem;
+    }
+
+    .kw-row { display: flex; align-items: center; gap: 0.875rem; }
+
+    .key-input {
+      width: 70px;
+      background: var(--bg); border: 1.5px solid var(--border2);
+      border-radius: 10px; color: var(--ink);
+      font-family: 'DM Mono', monospace;
+      font-size: 1.5rem; font-weight: 500;
+      padding: 0.35rem 0.5rem; text-align: center;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .key-input:focus {
+      outline: none; border-color: var(--gold);
+      box-shadow: 0 0 0 3px rgba(154,114,9,0.1);
+    }
+
+    .kw-preview {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.9rem; color: var(--ink2);
+    }
+    .kw-preview .arrow { color: var(--muted); margin: 0 4px; }
+    .kw-preview .char { color: var(--gold); font-weight: 500; font-size: 1.1rem; }
+
+    .kw-hint {
+      margin-top: 0.625rem;
+      font-size: 0.7rem; color: var(--muted);
+      font-family: 'DM Mono', monospace;
+    }
+
+    /* ── DIVIDER ── */
+    .section-sep {
+      max-width: 900px; margin: 0 auto 1.75rem;
+      padding: 0 1.5rem;
+      display: flex; align-items: center; gap: 1rem;
+    }
+    .section-sep::before, .section-sep::after {
+      content: ''; flex: 1; height: 1px; background: var(--border2);
+    }
+    .section-sep span {
+      font-size: 0.68rem; font-weight: 600;
+      letter-spacing: 2px; text-transform: uppercase; color: var(--muted);
+    }
+
+    /* ── CARDS ── */
+    .cards-grid {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+      max-width: 900px; margin: 0 auto;
+      padding: 0 1.5rem 3.5rem;
+    }
+    @media (max-width: 680px) {
+      .cards-grid { grid-template-columns: 1fr; }
+      .hero-wrap { flex-direction: column; }
+    }
+
+    .cipher-card {
+      background: var(--surface);
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      transition: box-shadow 0.25s, transform 0.25s;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+    }
+    .cipher-card:hover {
+      box-shadow: 0 10px 40px rgba(0,0,0,0.09);
+      transform: translateY(-3px);
+    }
+
+    .card-top-bar { height: 4px; }
+    .card-top-bar.enc { background: linear-gradient(90deg, #1a6b4a 0%, #27ae60 100%); }
+    .card-top-bar.dec { background: linear-gradient(90deg, #8b3a1e 0%, #c0392b 100%); }
+
+    .card-head {
+      padding: 1.25rem 1.5rem 1rem;
+      display: flex; align-items: center; gap: 0.875rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .card-icon {
+      width: 42px; height: 42px; border-radius: 11px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.2rem; flex-shrink: 0;
+    }
+    .card-icon.enc { background: var(--enc-light); }
+    .card-icon.dec { background: var(--dec-light); }
+
+    .card-head-t { font-weight: 600; font-size: 1rem; color: var(--ink); letter-spacing: -0.2px; }
+    .card-head-s { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+
+    .card-body { padding: 1.375rem 1.5rem 1.5rem; display: flex; flex-direction: column; gap: 1.125rem; }
+
+    /* Fields */
+    .field {}
+    .field-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem; }
+    .field-lbl {
+      font-size: 0.7rem; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted);
+    }
+    .field-copy {
+      background: none; border: 1px solid var(--border2);
+      border-radius: 5px; color: var(--muted);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.7rem; font-weight: 500;
+      padding: 2px 9px; cursor: pointer; transition: all 0.15s;
+    }
+    .field-copy:hover { background: var(--bg); color: var(--ink); border-color: var(--ink2); }
+
+    .f-textarea {
+      width: 100%;
+      background: var(--surface2);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      color: var(--ink);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.875rem;
+      padding: 0.875rem 1rem;
+      resize: vertical; min-height: 112px;
+      transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+      line-height: 1.65;
+    }
+    .f-textarea::placeholder { color: var(--muted); opacity: 0.65; }
+    .f-textarea:focus {
+      outline: none; border-color: var(--border2);
+      box-shadow: 0 0 0 3px rgba(28,26,23,0.05);
+      background: #fff;
+    }
+
+    .f-textarea.result { cursor: default; }
+    .f-textarea.result.enc {
+      background: var(--enc-light); border-color: var(--enc-mid);
+      color: var(--enc); font-weight: 500;
+    }
+    .f-textarea.result.dec {
+      background: var(--dec-light); border-color: var(--dec-mid);
+      color: var(--dec); font-weight: 500;
+    }
+
+    /* Button */
+    .btn-action {
+      width: 100%; padding: 0.9rem 1.5rem;
+      border: none; border-radius: 12px;
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 600; font-size: 0.9rem; letter-spacing: 0.2px;
+      cursor: pointer; transition: all 0.2s;
+      display: flex; align-items: center; justify-content: center; gap: 0.5rem;
+    }
+    .btn-action.enc {
+      background: var(--enc); color: #fff;
+      box-shadow: 0 2px 10px rgba(26,107,74,0.25);
+    }
+    .btn-action.enc:hover {
+      background: #155c3d; transform: translateY(-1px);
+      box-shadow: 0 6px 22px rgba(26,107,74,0.35);
+    }
+    .btn-action.dec {
+      background: var(--dec); color: #fff;
+      box-shadow: 0 2px 10px rgba(139,58,30,0.25);
+    }
+    .btn-action.dec:hover {
+      background: #72301a; transform: translateY(-1px);
+      box-shadow: 0 6px 22px rgba(139,58,30,0.35);
+    }
+    .btn-action:active { transform: translateY(0) !important; }
+
+    /* ── HISTORY PAGE ── */
+    .hist-wrap {
+      max-width: 900px; margin: 2.75rem auto;
+      padding: 0 1.5rem;
+    }
+
+    .hist-head {
+      display: flex; align-items: flex-end; justify-content: space-between;
+      margin-bottom: 2rem; padding-bottom: 1.25rem;
+      border-bottom: 1px solid var(--border2);
+    }
+
+    .hist-head-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 2.25rem; font-weight: 900;
+      letter-spacing: -0.75px; color: var(--ink);
+    }
+    .hist-head-sub { font-size: 0.82rem; color: var(--muted); margin-top: 4px; }
+
+    .btn-clear {
+      background: none; border: 1.5px solid var(--border2);
+      border-radius: 10px; color: var(--ink2);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.82rem; font-weight: 500;
+      padding: 0.5rem 1.125rem; cursor: pointer; transition: all 0.2s;
+    }
+    .btn-clear:hover { border-color: var(--dec); color: var(--dec); background: var(--dec-light); }
+
+    .hist-empty {
+      text-align: center; padding: 5rem 1rem; color: var(--muted);
+    }
+    .hist-empty .ei { font-size: 3.5rem; display: block; margin-bottom: 1rem; opacity: 0.3; }
+    .hist-empty p { font-size: 0.9rem; line-height: 1.7; }
+
+    .hist-item {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; margin-bottom: 0.875rem; overflow: hidden;
+      transition: box-shadow 0.2s, transform 0.2s;
+      animation: fadeUp 0.3s ease;
+    }
+    .hist-item:hover { box-shadow: 0 6px 24px rgba(0,0,0,0.07); transform: translateY(-1px); }
+
+    .hi-bar { height: 3px; }
+    .hi-bar.enc { background: linear-gradient(90deg, var(--enc), #27ae60); }
+    .hi-bar.dec { background: linear-gradient(90deg, var(--dec), #c0392b); }
+
+    .hi-body { padding: 1.125rem 1.375rem; }
+
+    .hi-meta {
+      display: flex; align-items: center; gap: 0.625rem;
+      margin-bottom: 0.875rem;
+    }
+
+    .hi-badge {
+      font-size: 0.68rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 1px;
+      padding: 3px 10px; border-radius: 20px;
+    }
+    .hi-badge.enc { background: var(--enc-light); color: var(--enc); }
+    .hi-badge.dec { background: var(--dec-light); color: var(--dec); }
+
+    .hi-key {
+      background: var(--gold-bg); border: 1px solid var(--gold-bd);
+      color: var(--gold); font-family: 'DM Mono', monospace;
+      font-size: 0.7rem; font-weight: 500;
+      padding: 2px 9px; border-radius: 20px;
+    }
+
+    .hi-time {
+      margin-left: auto; font-family: 'DM Mono', monospace;
+      font-size: 0.7rem; color: var(--muted);
+    }
+
+    .hi-texts {
+      display: grid; grid-template-columns: 1fr 26px 1fr;
+      gap: 0.5rem; align-items: center;
+    }
+    @media (max-width: 540px) {
+      .hi-texts { grid-template-columns: 1fr; }
+      .hi-arr { display: none; }
+    }
+
+    .hi-box {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 0.625rem 0.875rem;
+    }
+    .hi-box-lbl {
+      font-size: 0.63rem; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 1.2px;
+      color: var(--muted); margin-bottom: 3px;
+    }
+    .hi-box-val {
+      font-family: 'DM Mono', monospace; font-size: 0.82rem;
+      color: var(--ink2); word-break: break-all; line-height: 1.5;
+    }
+    .hi-box.out .hi-box-val.enc { color: var(--enc); }
+    .hi-box.out .hi-box-val.dec { color: var(--dec); }
+
+    .hi-arr { text-align: center; color: var(--muted); font-size: 1rem; }
+
+    /* scrollbar */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+  </style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav class="nav-custom">
+  <div class="nav-brand">
+    <div class="brand-seal">🔐</div>
+    César<span class="brand-accent">·</span>Cipher
+  </div>
+  <div class="nav-tab active" id="tab-app" onclick="showPage('app')">Application</div>
+  <div class="nav-tab" id="tab-history" onclick="showPage('history')">
+    Historique
+    <span class="nav-badge" id="hist-count"></span>
+  </div>
+</nav>
+
+<!-- PAGE APP -->
+<div class="page active" id="page-app">
+
+  <div class="hero-wrap">
+    <div>
+      <div class="hero-tag">✦ Cryptographie classique</div>
+      <div class="hero-title">
+        <span class="t-enc">Chiffre</span><br/>
+        &amp;&nbsp;<span class="t-dec">Déchiffre</span>
+      </div>
+      <div class="hero-sub">// Algorithme de Jules César &nbsp;·&nbsp; substitution mono-alphabétique</div>
+    </div>
+    <div class="key-widget">
+      <div class="kw-label">🔑 Clé de chiffrement</div>
+      <div class="kw-row">
+        <input type="number" id="keyInput" class="key-input" value="3" min="1" max="25" oninput="updateKeyPreview()"/>
+        <div class="kw-preview">
+          A <span class="arrow">→</span> <span class="char" id="kpChar">D</span>
+        </div>
+      </div>
+      <div class="kw-hint">Valeur entre 1 et 25</div>
+    </div>
+  </div>
+
+  <div class="section-sep"><span>Opérations</span></div>
+
+  <div class="cards-grid">
+
+    <!-- ENCRYPT -->
+    <div class="cipher-card">
+      <div class="card-top-bar enc"></div>
+      <div class="card-head">
+        <div class="card-icon enc">🔒</div>
+        <div>
+          <div class="card-head-t">Crypter un message</div>
+          <div class="card-head-s">Texte clair → texte chiffré</div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="field">
+          <div class="field-row"><div class="field-lbl">Message original</div></div>
+          <textarea id="encInput" class="f-textarea" placeholder="Saisis ton message ici…"></textarea>
+        </div>
+        <div class="field">
+          <div class="field-row">
+            <div class="field-lbl">Résultat crypté</div>
+            <button class="field-copy" onclick="copyText('encResult', this)">Copier</button>
+          </div>
+          <textarea id="encResult" class="f-textarea result enc" readonly placeholder="Apparaîtra ici après cryptage…"></textarea>
+        </div>
+        <button class="btn-action enc" onclick="doCrypt()">🔒 &nbsp;Crypter le message</button>
+      </div>
+    </div>
+
+    <!-- DECRYPT -->
+    <div class="cipher-card">
+      <div class="card-top-bar dec"></div>
+      <div class="card-head">
+        <div class="card-icon dec">🔓</div>
+        <div>
+          <div class="card-head-t">Décrypter un message</div>
+          <div class="card-head-s">Texte chiffré → texte clair</div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="field">
+          <div class="field-row"><div class="field-lbl">Message crypté</div></div>
+          <textarea id="decInput" class="f-textarea" placeholder="Colle le message crypté ici…"></textarea>
+        </div>
+        <div class="field">
+          <div class="field-row">
+            <div class="field-lbl">Résultat décrypté</div>
+            <button class="field-copy" onclick="copyText('decResult', this)">Copier</button>
+          </div>
+          <textarea id="decResult" class="f-textarea result dec" readonly placeholder="Apparaîtra ici après décryptage…"></textarea>
+        </div>
+        <button class="btn-action dec" onclick="doDecrypt()">🔓 &nbsp;Décrypter le message</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- PAGE HISTORY -->
+<div class="page" id="page-history">
+  <div class="hist-wrap">
+    <div class="hist-head">
+      <div>
+        <div class="hist-head-title">Historique</div>
+        <div class="hist-head-sub" id="histSub">Aucune opération enregistrée</div>
+      </div>
+      <button class="btn-clear" onclick="clearHistory()">Tout effacer</button>
+    </div>
+    <div id="historyList"></div>
+  </div>
+</div>
+
+<script>
+  let ops = [];
+
+  function showPage(p) {
+    document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.nav-tab').forEach(el => el.classList.remove('active'));
+    document.getElementById('page-' + p).classList.add('active');
+    document.getElementById('tab-' + p).classList.add('active');
+    if (p === 'history') renderHistory();
+  }
+
+  function updateKeyPreview() {
+    const k = parseInt(document.getElementById('keyInput').value) || 3;
+    document.getElementById('kpChar').textContent = String.fromCharCode(((k % 26) + 26) % 26 + 65);
+  }
+
+  function getKey() {
+    const k = parseInt(document.getElementById('keyInput').value);
+    if (isNaN(k) || k < 1 || k > 25) { alert('⚠️ Clé invalide — entre 1 et 25'); return null; }
+    return k;
+  }
+
+  function caesarShift(text, shift) {
+    return text.split('').map(c => {
+      if (c >= 'A' && c <= 'Z') return String.fromCharCode(((c.charCodeAt(0)-65+shift+26)%26)+65);
+      if (c >= 'a' && c <= 'z') return String.fromCharCode(((c.charCodeAt(0)-97+shift+26)%26)+97);
+      return c;
+    }).join('');
+  }
+
+  function doCrypt() {
+    const key = getKey(); if (key === null) return;
+    const msg = document.getElementById('encInput').value;
+    if (!msg.trim()) { alert('⚠️ Aucun message à crypter'); return; }
+    const result = caesarShift(msg, key);
+    setResult('encResult', result);
+    addOp('enc', msg, result, key);
+  }
+
+  function doDecrypt() {
+    const key = getKey(); if (key === null) return;
+    const msg = document.getElementById('decInput').value;
+    if (!msg.trim()) { alert('⚠️ Aucun message à décrypter'); return; }
+    const result = caesarShift(msg, -key);
+    setResult('decResult', result);
+    addOp('dec', msg, result, key);
+  }
+
+  function setResult(id, val) {
+    const el = document.getElementById(id);
+    el.value = val;
+    el.style.animation = 'none';
+    void el.offsetHeight;
+    el.style.animation = 'fadeUp 0.35s ease';
+  }
+
+  function copyText(id, btn) {
+    const val = document.getElementById(id).value;
+    if (!val) return;
+    navigator.clipboard.writeText(val).then(() => {
+      const prev = btn.textContent;
+      btn.textContent = '✓ Copié !';
+      btn.style.cssText = 'background:var(--enc-light);color:var(--enc);border-color:var(--enc-mid);';
+      setTimeout(() => { btn.textContent = 'Copier'; btn.style.cssText=''; }, 2000);
+    });
+  }
+
+  function addOp(type, input, output, key) {
+    ops.unshift({
+      type, input, output, key,
+      time: new Date().toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit',second:'2-digit'})
+    });
+    const badge = document.getElementById('hist-count');
+    badge.style.display = 'inline';
+    badge.textContent = ops.length;
+    document.getElementById('histSub').textContent =
+      ops.length + ' opération' + (ops.length > 1 ? 's' : '') + ' enregistrée' + (ops.length > 1 ? 's' : '');
+  }
+
+  function renderHistory() {
+    const el = document.getElementById('historyList');
+    if (!ops.length) {
+      el.innerHTML = `<div class="hist-empty"><span class="ei">📭</span><p>Aucune opération enregistrée.<br/>Lance un cryptage ou décryptage pour voir l'historique ici.</p></div>`;
+      return;
+    }
+    el.innerHTML = ops.map(h => `
+      <div class="hist-item">
+        <div class="hi-bar ${h.type}"></div>
+        <div class="hi-body">
+          <div class="hi-meta">
+            <span class="hi-badge ${h.type}">${h.type==='enc'?'🔒 Cryptage':'🔓 Décryptage'}</span>
+            <span class="hi-key">clé = ${h.key}</span>
+            <span class="hi-time">${h.time}</span>
+          </div>
+          <div class="hi-texts">
+            <div class="hi-box">
+              <div class="hi-box-lbl">${h.type==='enc'?'Original':'Crypté'}</div>
+              <div class="hi-box-val">${esc(h.input)}</div>
+            </div>
+            <div class="hi-arr">→</div>
+            <div class="hi-box out">
+              <div class="hi-box-lbl">${h.type==='enc'?'Crypté':'Décrypté'}</div>
+              <div class="hi-box-val ${h.type}">${esc(h.output)}</div>
+            </div>
+          </div>
+        </div>
+      </div>`).join('');
+  }
+
+  function clearHistory() {
+    if (!ops.length) return;
+    if (confirm('Effacer tout l\'historique ?')) {
+      ops = [];
+      document.getElementById('hist-count').style.display = 'none';
+      document.getElementById('histSub').textContent = 'Aucune opération enregistrée';
+      renderHistory();
+    }
+  }
+
+  function esc(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  updateKeyPreview();
+</script>
+</body>
+</html>
